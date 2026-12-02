@@ -335,6 +335,10 @@ class OVRTXBackend:
         self.step_count = SimulationContext.instance().get_physics_step_count()
         # Lidars of every renderer on this engine, and their renderers. Every timed step scans all of them.
         self.lidars: dict[OVRTXLidarRenderData, OVRTXRenderer] = {}
+        # Outputs of the latest synchronous step, and whether the scene was written since. A camera read in the same
+        # physics step copies its image from these outputs while the scene is unchanged, instead of stepping again.
+        self.result: RenderProductSetOutputs | None = None
+        self.changed = True
         # Camera sensors of every renderer on this engine without a rendered frame, and their renderers.
         self.unrendered: dict[OVRTXCameraRenderData, OVRTXRenderer] = {}
         # Resolve the wheel's native dependency here, including callers without a viewer.
@@ -373,6 +377,8 @@ class OVRTXBackend:
 
     def close(self) -> None:
         """Destroy the engine; the simulation's backend registry releases any borrowed stage afterward."""
+        # The kept outputs belong to the engine, so release them first.
+        self.result = None
         if self.renderer is not None:
             # The SDK destroys bindings and detaches only if attached, including partial initialization.
             self.renderer.destroy()
@@ -1106,6 +1112,7 @@ class OVRTXRenderer(BaseRenderer):
         binding = render_data.xform_binding
         if binding is None:
             return
+        self.backend.changed = True
         stream = self._warp_device.stream
         matrices = render_data.pose_writes.acquire(stream)
         wp.launch(
@@ -1648,6 +1655,7 @@ class OVRTXRenderer(BaseRenderer):
         errors = self.drain_pending_renders((render_data,))
         render_data.pending = render_data.ready = None
         render_data.capture = {}
+        self.backend.changed = True
         if errors:
             raise ExceptionGroup("OVRTX renders failed during camera reset", errors)
 
@@ -1684,6 +1692,7 @@ class OVRTXRenderer(BaseRenderer):
         num_envs = len(self._env_paths)
         if len(visible) != num_envs:
             raise ValueError(f"Expected {num_envs} visibility flags, got {len(visible)}.")
+        self.backend.changed = True
         self._visible_envs = np.asarray(visible, dtype=bool)
         self._hidden_marker_rows = None
         hidden = np.zeros(num_envs + 1, dtype=np.uint8)  # The last entry stands for bodies outside any environment.
@@ -1776,10 +1785,14 @@ class OVRTXRenderer(BaseRenderer):
             self._transform_writes.submit(binding, matrices, stream)
         else:
             binding.write(matrices, data_access=DataAccess.ASYNC, cuda_stream=stream.cuda_stream or 1)
+        self.backend.changed = True
         self._transforms_timestamp = timestamp
 
     def update_geometries(self) -> None:
         """Write changed SDP geometry to OVRTX."""
+        if self.geometry_callbacks or self.marker_groups or self.markers:
+            # Callbacks and markers write without reporting whether anything changed.
+            self.backend.changed = True
         for callback in self.geometry_callbacks.values():
             callback(self)
         for marker in tuple(self.markers):
@@ -1824,6 +1837,7 @@ class OVRTXRenderer(BaseRenderer):
             self._geometry_writes.submit(binding, points, stream)
         else:
             binding.write(points, data_access=DataAccess.ASYNC, cuda_stream=stream.cuda_stream or 1)
+        self.backend.changed = True
         self._geometry_timestamp = timestamp
 
     def update_camera(
@@ -1837,6 +1851,7 @@ class OVRTXRenderer(BaseRenderer):
         binding = render_data.camera_xform_binding
         if binding is None:
             return
+        self.backend.changed = True
         stream = self._warp_device.stream
         matrices = render_data.camera_writes.acquire(stream)
         wp.launch(
@@ -1864,6 +1879,7 @@ class OVRTXRenderer(BaseRenderer):
         errors = self.drain_pending_renders((render_data,))
         if errors:
             raise ExceptionGroup("OVRTX renders failed before calibration update", errors)
+        self.backend.changed = True
         stream = wp.get_stream(parameters.device).cuda_stream or 1
         if self._use_ovstage:
             self.scene.stage.write_attributes(
@@ -1891,6 +1907,7 @@ class OVRTXRenderer(BaseRenderer):
 
     def log_mesh(self, name: str, *args, **kwargs) -> None:
         """Publish a runtime mesh through the same scene used by every camera."""
+        self.backend.changed = True
         if name not in self.meshes:
             self.meshes[name] = OVRTXMesh(self, f"/IsaacLabMeshes/{name.lstrip('/')}")
         self.meshes[name].update(*args, **kwargs)
@@ -2072,7 +2089,12 @@ class OVRTXRenderer(BaseRenderer):
 
         A step after physics advanced is timed: it scans every lidar on the engine and keeps each scan for its sensor.
         Every lidar product is submitted on every step, because a product left out of a timed step loses that time.
+        When physics did not advance and nothing was written since the latest synchronous step, the cameras read
+        their images from that step instead of rendering again.
         """
+        if self._can_reuse_step(render_data):
+            self._process_render_products(render_data, self.backend.result)
+            return
         products = self.backend.render_products.copy()
         products.update(data.render_product_path for data in self.backend.lidars)
         lidars = ()
@@ -2094,6 +2116,8 @@ class OVRTXRenderer(BaseRenderer):
             if self._use_ovstage:
                 ordinal = self.scene.commit()
             elif self.cfg.async_rendering:
+                # Asynchronous cameras read their own pending operations, never the shared outputs.
+                self.backend.result = None
                 unread = {data.ready[0] for data in render_data if data.ready is not None}
                 operation = self.backend.renderer.step_async(render_products=products, delta_time=self._step_dt())
                 if self.backend.unrendered:
@@ -2111,7 +2135,10 @@ class OVRTXRenderer(BaseRenderer):
                 for previous in unread:
                     previous.wait().fetch()
             else:
+                # Release the previous outputs before the step replaces them.
+                self.backend.result = None
                 result = self.backend.renderer.step(render_products=products, delta_time=self._step_dt())
+                self.backend.result, self.backend.changed = result, False
                 self._keep_lidar_scans(result, lidars)
                 self._process_render_products(render_data, result)
         finally:
@@ -2132,6 +2159,27 @@ class OVRTXRenderer(BaseRenderer):
             result = self.backend.renderer.step(render_products=products, delta_time=self._step_dt(), ordinal=ordinal)
             self._keep_lidar_scans(result, lidars)
             self._process_render_products(render_data, result)
+
+    def _can_reuse_step(self, render_data: Sequence[OVRTXCameraRenderData]) -> bool:
+        """Whether ``render_data`` can read the latest synchronous step's images without stepping again.
+
+        Only when physics did not advance, nothing was written to the scene since that step, and the step rendered
+        every requested product. A shared OVStage is excluded, because physics writes its stage without the renderer.
+        """
+        result = self.backend.result
+        if (
+            result is None
+            or self.backend.changed
+            or self.cfg.async_rendering
+            or self._use_ovstage
+            or self.backend.unrendered
+            or self._sim.get_physics_step_count() != self.backend.step_count
+        ):
+            return False
+        material_writer = self._visual_material_writer_ref() if self._visual_material_writer_ref is not None else None
+        if material_writer is not None and material_writer.dirty:
+            return False
+        return all(path in result and result[path].frames for data in render_data for path in data.render_product_paths)
 
     def _step_dt(self) -> float:
         """Claim the simulated time since this engine's previous timed step [s].

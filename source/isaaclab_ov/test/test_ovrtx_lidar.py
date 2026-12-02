@@ -298,6 +298,7 @@ def test_camera_and_lidars_on_one_engine_advance_its_clock_by_physics_time(monke
         assert camera._renderer.backend is lidars[0]._renderer.backend is lidars[1]._renderer.backend
         dt = sim.get_physics_dt()
         orders = [(camera, *lidars), (lidars[1], camera, lidars[0]), (*lidars, camera)]
+        first_order_steps = None
         for order in orders:
             sim.step()
             scene.update(dt)
@@ -305,7 +306,10 @@ def test_camera_and_lidars_on_one_engine_advance_its_clock_by_physics_time(monke
                 sensor.data
             for lidar in lidars:
                 assert lidar.data.valid.torch.all()
+            first_order_steps = len(steps) if first_order_steps is None else first_order_steps
 
+        # After the first physics step, a camera read after a lidar reuses that lidar's step: one step per physics step.
+        assert [delta for delta, _ in steps[first_order_steps:]] == pytest.approx([dt] * (len(orders) - 1))
         timed = [(delta, products) for delta, products in steps if delta > 0.0]
         assert [delta for delta, _ in timed] == pytest.approx([dt] * len(orders))
         assert sum(delta for delta, _ in steps) == pytest.approx(len(orders) * dt)

@@ -127,6 +127,8 @@ def _make_ovrtx_renderer_without_backend() -> OVRTXRenderer:
     renderer.backend.render_products = set()
     renderer.backend.unrendered = {}
     renderer.backend.step_count = 0
+    renderer.backend.result = None
+    renderer.backend.changed = True
     renderer.backend.lidars = {}
     cfg = OVRTXBackendCfg(scene_key=renderer.cfg, use_ovstage=False, read_gpu_transforms=True, device="cpu")
     renderer.scene.stage = renderer.scene.paths = None
@@ -481,11 +483,17 @@ def test_cameras_and_lidars_share_one_timed_step(monkeypatch):
         assert (output.intensity.torch == 2).all()
     assert native.step.call_count == 1
 
-    # A lidar read takes the next timed step; the camera read after it in the same physics step steps by zero.
+    # A lidar read takes the next timed step; the camera read after it in the same physics step reads that step.
     sim.physics_step_count = 3
     renderer.render_lidar(lidars[1], outputs[1])
     native.step.assert_called_with(render_products=products, delta_time=_PHYSICS_DT)
     assert (outputs[1].intensity.torch == 3).all()
+    frames_read = renderer._process_render_frames.call_count
+    renderer.render(camera)
+    assert native.step.call_count == 2
+    assert renderer._process_render_frames.call_count == frames_read + 1
+    # After a scene write in the same physics step, for example a reset, the camera renders again with a zero step.
+    renderer.backend.changed = True
     renderer.render(camera)
     native.step.assert_called_with(render_products=products, delta_time=0.0)
     renderer.render_lidar(lidars[0], outputs[0])

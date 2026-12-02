@@ -86,6 +86,11 @@ class OVRTXVisualMaterialWriter:
         self._dirty_channels.update(selected)
         wp.record_event(self._event)
 
+    @property
+    def dirty(self) -> bool:
+        """Whether material writes wait for the next publish."""
+        return bool(self._dirty_channels)
+
     def publish(self) -> None:
         """Submit dirty buffers to OVRTX after ordering their producer streams."""
         channels = self._dirty_channels
