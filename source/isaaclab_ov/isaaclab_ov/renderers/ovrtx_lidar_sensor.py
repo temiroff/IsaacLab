@@ -15,6 +15,7 @@ A renderer that implements lidar capture reads those attributes.
 from __future__ import annotations
 
 import sys
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 import torch
@@ -274,8 +275,8 @@ class OVRTXLidar(SensorBase):
         self._local_pos = torch.tensor(positions, dtype=torch.float32, device=self._device)
         self._local_quat = torch.tensor(rotations, dtype=torch.float32, device=self._device)
         # Any sensor on the engine can step it, so the engine writes this pose before every timed step.
-        self._render_data.prepare = self._push_renderer_pose
-        self._push_renderer_pose()
+        self._render_data.prepare = self._create_pose_writer()
+        self._render_data.prepare()
 
     def _invalidate_initialize_callback(self, event):
         """Release the lidar product so the next initialization does not leave the previous one.
@@ -306,13 +307,28 @@ class OVRTXLidar(SensorBase):
             self._render_data, self._data, dt=self._sim.render_context.get_render_dt(self._renderer)
         )
 
-    def _push_renderer_pose(self) -> None:
-        """Write the current world pose of every tile. Safe to call more than once per step."""
-        if self._render_data is None or self._pos_w is None:
-            return
+    def _create_pose_writer(self) -> Callable[[], None]:
+        """Capture pose inputs without keeping the sensor alive through the shared engine."""
+        renderer, render_data = self._renderer, self._render_data
+        parent_view = self._parent_view
+        fallback_pos, fallback_quat = self._fallback_origins, self._fallback_quat
+        local_pos = self._local_pos.expand(self._num_envs, -1)
+        local_quat = self._local_quat.expand(self._num_envs, -1)
+        positions, orientations = self._pos_w, self._quat_w
 
-        self._write_world_poses()
-        self._renderer.update_lidar(self._render_data, self._pos_w, self._quat_w)
+        def prepare() -> None:
+            # The sensor owns the view's lifetime; cleanup drops this callback before reuse.
+            if parent_view is not None:
+                parent_pos, parent_quat = parent_view.get_world_poses()
+                parent_pos, parent_quat = parent_pos.torch, parent_quat.torch
+            else:
+                parent_pos, parent_quat = fallback_pos, fallback_quat
+            pos_w, quat_w = math_utils.combine_frame_transforms(parent_pos, parent_quat, local_pos, local_quat)
+            positions.torch.copy_(pos_w)
+            orientations.torch.copy_(quat_w)
+            renderer.update_lidar(render_data, positions, orientations)
+
+        return prepare
 
     def _read_authored_mounts(self, authored_paths: list[str]) -> tuple[list, list]:
         """Read local USD transforms once and order them like the tiled render product."""
@@ -347,30 +363,6 @@ class OVRTXLidar(SensorBase):
             positions.append(pos)
             rotations.append(rot)
         return positions, rotations
-
-    def _write_world_poses(self) -> None:
-        """Compose the local mount pose with each parent world pose.
-
-        The parent view follows a translated, rotated, or moving mount. A parent that is not an
-        xform uses the clone-plan origins cached at initialization and an identity rotation.
-        """
-        parent_pos, parent_quat = self._parent_poses()
-        pos_w, quat_w = math_utils.combine_frame_transforms(
-            parent_pos,
-            parent_quat,
-            self._local_pos.expand(self._num_envs, -1),
-            self._local_quat.expand(self._num_envs, -1),
-        )
-        self._pos_w.torch.copy_(pos_w)
-        self._quat_w.torch.copy_(quat_w)
-
-    def _parent_poses(self) -> tuple[torch.Tensor, torch.Tensor]:
-        """Return one world position and quaternion per environment for the lidar's parent."""
-        if self._parent_view is not None:
-            position, orientation = self._parent_view.get_world_poses()
-            return position.torch, orientation.torch
-
-        return self._fallback_origins, self._fallback_quat
 
     def _bind_parent_pose(self) -> None:
         """Track the parent prim, or cache fixed origins when that prim is not an xform."""
