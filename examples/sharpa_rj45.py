@@ -74,7 +74,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--max_steps", "--num_steps", dest="num_steps", type=int, default=3600)
     parser.add_argument("--seed", type=int, default=17)
-    parser.add_argument("--settle_duration_s", type=float, default=0.0, help="Initial physical grasp hold [s].")
+    parser.add_argument(
+        "--settle_duration_s", type=float, default=0.5, help="Hold the grasp before transport [s]. Use 0 to skip."
+    )
     parser.add_argument("--video", action="store_true", help="Record with the standard task video recorder.")
     parser.add_argument(
         "--failure_tail_s", type=float, default=0.0, help="Simulate with held targets after a fault [s]."
