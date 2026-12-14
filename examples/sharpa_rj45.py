@@ -173,6 +173,7 @@ class CableCycleStateMachine:
         self.grasp_offset_m: np.ndarray | None = None
         self.grasp_rotation: Rotation | None = None
         self.carry_target: np.ndarray | None = None
+        self.captured_tcp: np.ndarray | None = None
         self.seated_head: np.ndarray | None = None
         self.grasp: np.ndarray | None = None
         self.settle_pose: np.ndarray | None = None
@@ -269,6 +270,15 @@ class CableCycleStateMachine:
                 self._fail("Connector rolled between the fingers during transport")
                 return
             angular_error = self._transport_target(tcp, head)
+            if self.phase == "INSERTION/INSERT" and captured:
+                # The keepers constrain the plug laterally. Hold the palm alignment at capture so
+                # sideways slip in the grasp cannot feed back into another sideways command.
+                if self.captured_tcp is None:
+                    self.captured_tcp = tcp.copy()
+                self.target = self.captured_tcp.copy()
+                self.target[1] = tcp[1] + self.carry_target[1] - head[1]
+            else:
+                self.captured_tcp = None
             phase = self.phase.split("/")[-1]
             seat_position = self.goal[:3] if phase == "INSERT" else self.carry_target[:3]
             position_limit, angular_limit = {"ALIGN": (0.0002, 0.02), "INSERT": (0.0005, 0.01)}.get(
@@ -497,6 +507,8 @@ def _run(args: argparse.Namespace) -> int:
 
     cfg = GB300SharpaInsertionEnvCfg()
     cfg.seed = args.seed
+    # Resolve the spring clip and fingertip contacts at 720 Hz while keeping the 30 Hz controller.
+    cfg.sim.physics.num_substeps = 6
     if args.video:
         cfg.video_recorders = [
             VideoRecorderCfg(
