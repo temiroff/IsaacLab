@@ -187,7 +187,7 @@ and gamepad ones: :class:`~isaaclab_teleop.IsaacTeleopDevice` reads them from th
 window.
 
 Tasks marked **Requires Isaac Sim** need an Isaac Sim installation: RMPFlow tasks load Isaac Sim's
-``lula`` library, and the Galbot suction task runs only on Isaac Sim PhysX.
+``lula`` library, and the Galbot RMPFlow suction task runs only on Isaac Sim PhysX.
 
 .. list-table::
    :header-rows: 1
@@ -222,6 +222,10 @@ Tasks marked **Requires Isaac Sim** need an Isaac Sim installation: RMPFlow task
        **Requires Isaac Sim.** **CPU simulation only:** pass ``--device cpu`` for teleoperation.
      - Keyboard, SpaceMouse
      - **Arm:** end-effector pose via RMPFlow.
+       **Suction:** ``K`` on keyboard, left button on SpaceMouse.
+   * - ``IsaacContrib-Stack-Cube-Galbot-Right-Arm-Suction-IK-Rel``
+     - Keyboard, SpaceMouse
+     - **Arm:** relative IK end-effector control.
        **Suction:** ``K`` on keyboard, left button on SpaceMouse.
    * - ``IsaacContrib-Stack-Cube-Galbot-Left-Arm-Gripper-Visuomotor``
 
