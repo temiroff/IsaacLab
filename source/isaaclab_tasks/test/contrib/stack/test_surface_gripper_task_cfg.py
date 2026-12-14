@@ -16,6 +16,7 @@ _SURFACE_GRIPPER_TASKS = [
     "IsaacContrib-Stack-Cube-Galbot-Right-Arm-Suction-RmpFlow",
 ]
 _NEWTON_SURFACE_GRIPPER_TASKS = [
+    "IsaacContrib-Stack-Cube-Galbot-Right-Arm-Suction-IK-Rel",
     "IsaacContrib-Stack-Cube-UR10-Long-Suction-IK-Rel",
     "IsaacContrib-Stack-Cube-UR10-Short-Suction-IK-Rel",
 ]
@@ -35,11 +36,12 @@ def test_surface_gripper_tasks_default_to_cpu(task_name: str) -> None:
 
 
 @pytest.mark.parametrize("task_name", _NEWTON_SURFACE_GRIPPER_TASKS)
-def test_ur10_suction_tasks_select_newton_and_accept_gpu(task_name: str) -> None:
-    """The UR10 suction tasks select Newton physics for the surface gripper and accept a GPU simulation device."""
+def test_newton_suction_tasks_select_newton_and_accept_gpu(task_name: str) -> None:
+    """Newton suction tasks select Newton physics for the surface gripper and accept a GPU simulation device."""
     env_cfg = load_cfg_from_registry(task_name, "env_cfg_entry_point")
 
     assert isinstance(env_cfg.sim.physics, NewtonCfg)
+    assert env_cfg.scene.robot.body_ordering is None
     assert env_cfg.scene.surface_gripper.target_prim_path == "{ENV_REGEX_NS}/Cube_.*"
     env_cfg.sim.device = "cuda:0"
     validate(env_cfg)
