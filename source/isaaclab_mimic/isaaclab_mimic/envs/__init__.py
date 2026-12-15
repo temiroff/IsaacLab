@@ -158,3 +158,14 @@ gym.register(
     },
     disable_env_checker=True,
 )
+
+gym.register(
+    id="Isaac-Place-Mug-Agibot-Left-Arm-IK-Rel-Mimic-v0",
+    entry_point=f"{__name__}.pick_place_mimic_env:PickPlaceRelMimicEnv",
+    kwargs={
+        "env_cfg_entry_point": (
+            f"{__name__}.agibot_place_upright_mug_mimic_env_cfg:IKAgibotPlaceUprightMugMimicEnvCfg"
+        ),
+    },
+    disable_env_checker=True,
+)

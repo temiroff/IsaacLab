@@ -3668,6 +3668,9 @@ Several tasks and tools remain available without Kit.
 * For Galbot right-arm suction Mimic, use ``Isaac-Stack-Cube-Galbot-Right-Arm-Suction-IK-Rel-Mimic-v0``
   or ``Isaac-Stack-Cube-Galbot-Right-Arm-Suction-IK-Abs-Mimic-v0`` on Newton. Regenerate demonstrations
   from annotated sources before replay. Relative commands have seven values and absolute commands have eight.
+* For AgiBot mug placement with Mimic, use ``Isaac-Place-Mug-Agibot-Left-Arm-IK-Rel-Mimic-v0``
+  on OVPhysX. Regenerate demonstrations from annotated sources with a grasp signal and more than
+  55 frames after grasp for the lift and wrist turn.
 * For AgiBot placement on OVPhysX, use ``IsaacContrib-Place-Toy2Box-Agibot-Right-Arm-IK-Rel`` for the toy
   or ``IsaacContrib-Place-Mug-Agibot-Left-Arm-IK-Rel`` for the mug. Both accept relative pose commands
   at the active gripper. Check the action mapping before replaying RMPflow demonstrations.
