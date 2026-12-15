@@ -153,6 +153,21 @@ gym.register(
     },
     disable_env_checker=True,
 )
+
+##
+# AgiBot left arm with relative differential IK for upright mug placement
+##
+gym.register(
+    id="Isaac-Place-Mug-Agibot-Left-Arm-IK-Rel-Mimic-v0",
+    entry_point=f"{__name__}.pick_place_mimic_env:PickPlaceRelMimicEnv",
+    kwargs={
+        "env_cfg_entry_point": (
+            f"{__name__}.agibot_place_upright_mug_ik_rel_mimic_env_cfg:IKAgibotPlaceUprightMugMimicEnvCfg"
+        ),
+    },
+    disable_env_checker=True,
+)
+
 ##
 # Agibot Right Arm: Place Toy2Box: RmpFlow - Relative Pose Control
 ##
