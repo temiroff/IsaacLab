@@ -3665,6 +3665,9 @@ Several tasks and tools remain available without Kit.
   Its Pink action derives a temporary kinematics model from the robot USD at initialization.
 * For existing G1 steering-wheel recordings, keep using the :ref:`navigation plotter, LeRobot converter
   and GR00T policy tools <finetune-groot-n15-for-locomanipulation>`.
+* For Galbot right-arm suction Mimic, use ``Isaac-Stack-Cube-Galbot-Right-Arm-Suction-IK-Rel-Mimic-v0``
+  or ``Isaac-Stack-Cube-Galbot-Right-Arm-Suction-IK-Abs-Mimic-v0`` on Newton. Regenerate demonstrations
+  from annotated sources before replay. Relative commands have seven values and absolute commands have eight.
 * For AgiBot placement on OVPhysX, use ``IsaacContrib-Place-Toy2Box-Agibot-Right-Arm-IK-Rel`` for the toy
   or ``IsaacContrib-Place-Mug-Agibot-Left-Arm-IK-Rel`` for the mug. Both accept relative pose commands
   at the active gripper. Check the action mapping before replaying RMPflow demonstrations.
