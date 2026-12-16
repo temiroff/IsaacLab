@@ -141,6 +141,31 @@ gym.register(
 )
 
 ##
+# Galbot left arm with a parallel gripper and differential IK
+##
+gym.register(
+    id="Isaac-Stack-Cube-Galbot-Left-Arm-Gripper-IK-Rel-Mimic-v0",
+    entry_point=f"{__name__}.galbot_stack_ik_rel_mimic_env:IKGalbotCubeStackRelMimicEnv",
+    kwargs={
+        "env_cfg_entry_point": (
+            f"{__name__}.galbot_left_stack_ik_mimic_env_cfg:IKGalbotLeftArmGripperCubeStackRelMimicEnvCfg"
+        ),
+    },
+    disable_env_checker=True,
+)
+
+gym.register(
+    id="Isaac-Stack-Cube-Galbot-Left-Arm-Gripper-IK-Abs-Mimic-v0",
+    entry_point=f"{__name__}.galbot_stack_ik_abs_mimic_env:IKGalbotCubeStackAbsMimicEnv",
+    kwargs={
+        "env_cfg_entry_point": (
+            f"{__name__}.galbot_left_stack_ik_mimic_env_cfg:IKGalbotLeftArmGripperCubeStackAbsMimicEnvCfg"
+        ),
+    },
+    disable_env_checker=True,
+)
+
+##
 # Galbot right arm with suction and differential IK
 ##
 gym.register(
