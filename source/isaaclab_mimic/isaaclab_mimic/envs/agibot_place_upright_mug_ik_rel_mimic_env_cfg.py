@@ -17,7 +17,7 @@ class IKAgibotPlaceUprightMugMimicEnvCfg(IKRelAgibotPlaceUprightMugEnvCfg, Mimic
 
     class_type: type | str = "{DIR}.pick_place_mimic_env:PickPlaceRelMimicEnv"
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         super().__post_init__()
         # Resolve gripper contacts with smaller physics steps without changing demonstration timing.
         self.decimation *= 2
@@ -57,6 +57,7 @@ class IKAgibotPlaceUprightMugMimicEnvCfg(IKRelAgibotPlaceUprightMugEnvCfg, Mimic
                 object_ref=None,
                 subtask_term_signal=None,
                 action_noise=0.001,
-                num_interpolation_steps=20,
+                # Give the wrist time to turn the lifted mug upright before release.
+                num_interpolation_steps=30,
             ),
         ]
