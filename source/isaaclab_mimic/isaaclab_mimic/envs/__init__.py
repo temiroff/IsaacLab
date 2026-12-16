@@ -166,6 +166,18 @@ gym.register(
 )
 
 ##
+# AgiBot right arm with relative differential IK for toy placement
+##
+gym.register(
+    id="Isaac-Place-Toy2Box-Agibot-Right-Arm-IK-Rel-Mimic-v0",
+    entry_point=f"{__name__}.agibot_place_toy2box_ik_rel_mimic_env:IKAgibotPlaceToy2BoxMimicEnv",
+    kwargs={
+        "env_cfg_entry_point": f"{__name__}.agibot_place_toy2box_ik_rel_mimic_env_cfg:IKAgibotPlaceToy2BoxMimicEnvCfg",
+    },
+    disable_env_checker=True,
+)
+
+##
 # GR1T2 Pick Place with Pink IK - Absolute Pose Control
 ##
 
